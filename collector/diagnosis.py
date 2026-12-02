@@ -42,6 +42,16 @@ def diagnose(results, last_good_ip=None):
                       f"and is slow. Other locations are fine, so the server is not the problem.",
                       [f"packet loss {p.get('loss')}% from {r['probe']}", f"ping {p.get('rtt_ms')} ms",
                        f"HTTP {r['http'].get('ms')} ms"], [r["probe"]], layer="route")
+        bad_api = next((r for r in results if r.get("api") and not r["api"].get("ok")), None)
+        if bad_api:
+            a = bad_api["api"]
+            what = f"HTTP {a['status']}" if a.get("status") else (a.get("error") or "no answer")
+            return _d("degraded", "backend_down", "Website loads, but its backend is failing",
+                      f"The page itself answers, but the backend check ({a.get('url')}) does not. "
+                      f"Visitors can see the site but anything that needs the backend (logins, data, "
+                      f"checkout) will probably fail.",
+                      [f"backend check: {what}", f"page: HTTP {bad_api['http'].get('status')}"],
+                      [bad_api["probe"]], layer="api")
         tls = next((r["tls"] for r in results if r.get("tls", {}).get("ok")), None)
         if tls and tls["days_left"] < 14:
             return _d("degraded", "cert_expiring", "SSL certificate expires soon",

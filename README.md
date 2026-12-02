@@ -68,9 +68,13 @@ Works on macOS or Linux, no root needed. It checks DNS, the network route, the T
 
 ```bash
 git clone https://github.com/LaithAbuhannun/rootline && cd rootline
-./run_real.sh https://example.com          # dashboard opens at http://localhost:8080
-./run_real.sh https://example.com "Sydney"  # optional: name this checker location
+./run_real.sh                # dashboard opens at http://localhost:8080
+./run_real.sh example.com    # or start with a site already added
 ```
+
+Then **paste any link into the Websites box** on the left and press Add. Rootline watches every site you add (up to 20), shows a green/amber/red dot for each, and remembers them next time. Click a site to see its full diagnosis.
+
+**Backend checks.** From the outside Rootline can't see inside a server, but it can check the backend through the front door. Add an optional backend URL such as `https://example.com/api/health`. If the page loads but that URL fails, Rootline reports "Website loads, but its backend is failing". A 5xx on the page means the app is broken, and "connection refused" means the app process is down.
 
 Real-site mode only looks; it never changes anything, so the Chaos lab is hidden. Server health (disk, inodes) needs the agent running on the server, so it only shows for servers you run. Many sites block ping/traceroute; Rootline treats a server that answers on TCP as reachable even if ping is blocked.
 

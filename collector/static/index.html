@@ -15,6 +15,16 @@
     <span>Rootline</span>
   </div>
   <div class="proj"><span class="proj-dot"></span><span id="projName">shop.lab</span><span class="caret">⌄</span></div>
+  <div class="sites hide" id="sitesBox">
+    <div class="sites-h">Websites</div>
+    <div id="siteList"></div>
+    <form id="addForm" class="addbox" autocomplete="off">
+      <div class="add-row"><input id="addUrl" placeholder="Paste a link…"><button type="submit" id="addBtn">Add</button></div>
+      <a href="#" id="apiToggle" class="api-toggle">+ backend check URL (optional)</a>
+      <input id="addApi" class="hide" placeholder="https://example.com/api/health">
+      <div class="add-err" id="addErr"></div>
+    </form>
+  </div>
   <nav>
     <a href="#overview" class="on"><i>◎</i>Overview</a>
     <a href="#path"><i>⟿</i>Root-cause path</a>

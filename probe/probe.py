@@ -138,15 +138,24 @@ def check_host(ip):
         return {"ok": False}
 
 
-ROUTE_CACHE = {"at": 0, "res": None}
+def check_api(url):
+    """Optional backend check: a URL such as https://site.com/api/health. 401/403 still means the
+    backend answered; a 404 means the URL is wrong; 5xx or no answer means the backend is failing."""
+    r = check_http_url(url)
+    st = r.get("status")
+    if st == 404:
+        return {**r, "ok": False, "error": "404 not found - check the backend URL"}
+    if st in (401, 403):
+        return {**r, "ok": True}
+    return r
 
 
-def run_once_real(a):
-    """Checks a real website. Traceroute is slow on the real internet, so it only runs
-    every minute, or straight away when something looks wrong."""
-    u = urllib.parse.urlparse(a.url)
+def check_site(url, name, cache, api_url=None):
+    """Checks one real website. Traceroute is slow on the real internet, so it only runs
+    every minute, or straight away when something looks wrong. `cache` keeps the last traceroute."""
+    u = urllib.parse.urlparse(url)
     port = u.port or (443 if u.scheme == "https" else 80)
-    res = {"probe": a.name, "ts": time.time(), "target": u.hostname, "url": a.url}
+    res = {"probe": name, "ts": time.time(), "target": u.hostname, "url": url}
     res["dns"] = check_dns_system(u.hostname)
     ip = res["dns"]["ip"]
     if not ip:
@@ -155,12 +164,21 @@ def run_once_real(a):
     res["tcp"] = check_tcp(ip, port)
     if u.scheme == "https" and res["tcp"]["state"] == "open":
         res["tls"] = check_tls(u.hostname, ip, port)
-    res["http"] = check_http_url(a.url) if res["tcp"]["state"] == "open" else {"ok": False, "skipped": True}
+    res["http"] = check_http_url(url) if res["tcp"]["state"] == "open" else {"ok": False, "skipped": True}
+    if api_url and res["tcp"]["state"] == "open":
+        res["api"] = {**check_api(api_url), "url": api_url}
     trouble = not res["http"].get("ok")
-    if trouble or time.time() - ROUTE_CACHE["at"] > 60 or ROUTE_CACHE["res"] is None:
-        ROUTE_CACHE.update(at=time.time(), res=check_route(ip, max_hops=20))
-    res["route"] = ROUTE_CACHE["res"]
+    if trouble or time.time() - cache.get("at", 0) > 60 or cache.get("res") is None:
+        cache.update(at=time.time(), res=check_route(ip, max_hops=20))
+    res["route"] = cache["res"]
     return res
+
+
+ROUTE_CACHE = {}
+
+
+def run_once_real(a):
+    return check_site(a.url, a.name, ROUTE_CACHE)
 
 
 def run_once(a):

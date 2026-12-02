@@ -2,7 +2,8 @@
 const $ = (s) => document.querySelector(s);
 const COLORS = ['#60a5fa', '#c084fc', '#34d399', '#f59e0b'];
 let LAYERS = ['dns', 'route', 'tcp', 'http', 'host'];
-const LAYER_NAMES = { dns: 'DNS', route: 'Route', tcp: 'TCP', tls: 'TLS', http: 'HTTP', host: 'Host' };
+const LAYER_NAMES = { dns: 'DNS', route: 'Route', tcp: 'TCP', tls: 'TLS', http: 'HTTP', api: 'Backend', host: 'Host' };
+let SITE = null; try { SITE = localStorage.getItem('rl-site'); } catch {}
 const FAULT_ICONS = { app_crash: '⏻', firewall: '⛨', dns_wrong: '⌖', route_broken: '⤳', packet_loss: '⌁', disk_full: '▤' };
 let probeColor = {};
 let logSince = 0, logFilter = '', logPaused = false, allLogs = [];
@@ -45,7 +46,7 @@ async function startDemo() {
 }
 async function getState() {
   if (!DEMO) {
-    try { const r = await fetch('api/state'); if (r.ok) return await r.json(); } catch {}
+    try { const r = await fetch('api/state' + (SITE ? `?site=${SITE}` : '')); if (r.ok) return await r.json(); } catch {}
     await startDemo();
   }
   $('#scrub').style.width = `${100 * DEMO.idx / (DEMO.rec.frames.length - 1)}%`;
@@ -74,7 +75,7 @@ function layerStates(r) {
   const st = {}, val = {};
   st.dns = r.dns?.ok ? 'ok' : 'bad';
   val.dns = r.dns?.ok ? `${r.dns.ip} · ${fmtMs(r.dns.ms)}` : (r.dns?.error || 'no answer');
-  if (!r.dns?.ip) { ['route', 'tcp', 'http', 'host'].forEach((l) => { st[l] = 'skip'; val[l] = 'skipped'; }); return { st, val }; }
+  if (!r.dns?.ip) { ['route', 'tcp', 'tls', 'http', 'api', 'host'].forEach((l) => { st[l] = 'skip'; val[l] = 'skipped'; }); return { st, val }; }
   const p = r.ping || {}, rt = r.route || {};
   const answered = ['open', 'refused'].includes(r.tcp?.state);
   // Real sites often block ping/traceroute; if the server answers on TCP, the path clearly works.
@@ -92,6 +93,10 @@ function layerStates(r) {
   const h = r.http || {};
   st.http = h.skipped ? 'skip' : h.ok ? (h.ms > 1000 ? 'warn' : 'ok') : 'bad';
   val.http = h.skipped ? 'skipped' : h.status ? `${h.status} · ${fmtMs(h.ms)}` : (h.error || 'no response');
+  if (r.api) {
+    st.api = r.api.ok ? (r.api.ms > 1000 ? 'warn' : 'ok') : 'bad';
+    val.api = r.api.status ? `${r.api.status} · ${fmtMs(r.api.ms)}` : (r.api.error || 'no response');
+  } else { st.api = 'skip'; val.api = 'not set'; }
   const ho = r.host || {};
   st.host = !ho.ok ? 'skip' : (!ho.app_up || ho.inode_pct >= 95 || ho.disk_pct >= 95) ? 'bad' : (ho.inode_pct >= 90 || ho.disk_pct >= 90) ? 'warn' : 'ok';
   val.host = !ho.ok ? (r.url ? 'no agent (not your server)' : 'agent unreachable') : !ho.app_up ? 'app process down' : `inodes ${ho.inode_pct}% · mem ${ho.mem_pct}%`;
@@ -100,7 +105,8 @@ function layerStates(r) {
 
 function renderChains(latest, diag) {
   const names = Object.keys(latest).sort();
-  LAYERS = Object.values(latest).some((r) => r.url) ? ['dns', 'route', 'tcp', 'tls', 'http', 'host'] : ['dns', 'route', 'tcp', 'http', 'host'];
+  const vals = Object.values(latest), hasApi = vals.some((r) => r.api);
+  LAYERS = vals.some((r) => r.url) ? ['dns', 'route', 'tcp', 'tls', 'http', ...(hasApi ? ['api'] : []), 'host'] : ['dns', 'route', 'tcp', 'http', 'host'];
   $('#chains').innerHTML = names.map((n) => {
     const r = latest[n];
     const { st, val } = layerStates(r);
@@ -201,7 +207,7 @@ function renderIncidents(incs, now) {
       <div><div class="inc-t"><span class="sev ${i.status}">${i.status === 'down' ? 'Outage' : 'Degraded'}</span>${esc(i.title)}</div><div class="inc-s">${esc(i.summary)}</div></div>
       <div class="inc-m"><b>Affected</b>${esc(i.affected.join(', '))}</div>
       <div class="inc-m"><b>Detected in · lasted</b>${fmtDur(i.detected - i.started)} · ${fmtDur((i.resolved || now) - i.started)}</div>
-      <div class="state ${i.resolved ? '' : 'active'}">${i.resolved ? 'Resolved' : 'Active'}</div></div>`).join('') || '<div class="empty">No incidents yet. Break something in the Chaos lab.</div>';
+      <div class="state ${i.resolved ? '' : 'active'}">${i.resolved ? 'Resolved' : 'Active'}</div></div>`).join('') || '<div class="empty">No incidents yet.</div>';
 }
 
 function renderHero(d, latest) {
@@ -228,6 +234,7 @@ async function refresh() {
   $('#chaos').classList.toggle('hide', real); $('#navChaos').classList.toggle('hide', real);
   $('#availCard').className = `card ${real ? 'span-12' : 'span-7'}`;
   const site = Object.values(s.latest)[0]?.target;
+  if (s.mode === 'real' && !s.site) { $('#projName').textContent = 'No sites yet'; $('#crumbName').textContent = 'No sites yet'; }
   if (site) { $('#projName').textContent = site; $('#crumbName').textContent = site; document.title = `Rootline · ${site}`; }
   renderIncidents(s.incidents, s.now);
   const names = Object.keys(s.series).sort();
@@ -245,7 +252,39 @@ async function refresh() {
   $('#kLoc').textContent = `${healthy} / ${names.length}`;
   $('#probeList').innerHTML = names.map((n) => `<div class="pr"><span class="dot" style="background:${s.latest[n]?.http?.ok ? '#34d399' : '#f87171'}"></span>${esc(n)}<span class="ip">${s.now - s.latest[n].ts < 15 ? 'live' : 'stale'}</span></div>`).join('');
   $('#updated').textContent = `${DEMO ? 'recorded' : 'updated'} ${clock(s.now)}`;
+  if (real) { if (s.site && String(s.site) !== SITE) saveSite(s.site); await refreshSites(); }
 }
+
+
+// ---------- websites panel: paste a link to start watching a site ----------
+const saveSite = (id) => { SITE = String(id); try { localStorage.setItem('rl-site', SITE); } catch {} };
+const STATUS_DOT = { ok: '#34d399', degraded: '#fbbf24', down: '#f87171', unknown: '#7d8590' };
+async function refreshSites() {
+  $('#sitesBox').classList.remove('hide');
+  let list = [];
+  try { list = await (await fetch('api/sites')).json(); } catch { return; }
+  $('#siteList').innerHTML = list.map((x) => `<div class="site ${String(x.id) === SITE ? 'on' : ''}" data-id="${x.id}" title="${esc(x.title)}">
+    <span class="dot" style="background:${STATUS_DOT[x.status] || STATUS_DOT.unknown}"></span><span class="sn">${esc(x.host)}</span>
+    <span class="su">${x.uptime == null ? '' : x.uptime + '%'}</span><button class="x" data-del="${x.id}" title="Stop watching">×</button></div>`).join('');
+}
+$('#siteList').addEventListener('click', async (e) => {
+  const del = e.target.closest('[data-del]');
+  if (del) { await fetch(`api/sites/${del.dataset.del}`, { method: 'DELETE' }); if (SITE === del.dataset.del) { SITE = null; try { localStorage.removeItem('rl-site'); } catch {} } return refresh(); }
+  const it = e.target.closest('.site'); if (it) { saveSite(it.dataset.id); refresh(); }
+});
+$('#apiToggle').addEventListener('click', (e) => { e.preventDefault(); $('#addApi').classList.toggle('hide'); });
+$('#addForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const url = $('#addUrl').value.trim(); if (!url) return;
+  $('#addBtn').disabled = true; $('#addErr').textContent = '';
+  try {
+    const r = await fetch('api/sites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, api_url: $('#addApi').value.trim() }) });
+    const j = await r.json();
+    if (!r.ok) $('#addErr').textContent = j.error || 'Could not add that site';
+    else { saveSite(j.id); $('#addUrl').value = ''; $('#addApi').value = ''; await refresh(); }
+  } catch { $('#addErr').textContent = 'Could not reach the collector'; }
+  $('#addBtn').disabled = false;
+});
 
 // ---------- logs ----------
 async function pollLogs() {
