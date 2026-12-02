@@ -14,27 +14,27 @@
     <svg viewBox="0 0 32 32" class="mark"><circle cx="6" cy="16" r="3"/><circle cx="16" cy="16" r="3"/><circle cx="26" cy="16" r="3" class="end"/><path d="M9 16h4M19 16h4"/></svg>
     <span>Rootline</span>
   </div>
-  <div class="proj"><span class="proj-dot"></span>shop.lab<span class="caret">⌄</span></div>
+  <div class="proj"><span class="proj-dot"></span><span id="projName">shop.lab</span><span class="caret">⌄</span></div>
   <nav>
     <a href="#overview" class="on"><i>◎</i>Overview</a>
     <a href="#path"><i>⟿</i>Root-cause path</a>
     <a href="#metrics"><i>∿</i>Metrics</a>
     <a href="#incidents"><i>◬</i>Incidents <b id="navInc" class="badge hide">0</b></a>
     <a href="#logs"><i>≡</i>Logs</a>
-    <a href="#chaos"><i>✦</i>Chaos lab</a>
+    <a href="#chaos" id="navChaos"><i>✦</i>Chaos lab</a>
   </nav>
   <div class="side-foot">
     <div class="probes-card">
       <div class="pc-title">Checkers</div>
       <div id="probeList"></div>
     </div>
-    <div class="ver">rootline v1.0 · lab mode</div>
+    <div class="ver">rootline v1.1 · <span id="modeTag">lab mode</span></div>
   </div>
 </aside>
 
 <main>
   <header class="top">
-    <div class="crumbs">Projects <span>/</span> shop.lab <span>/</span> <b>Overview</b></div>
+    <div class="crumbs">Projects <span>/</span> <span id="crumbName" style="color:inherit;margin:0">shop.lab</span> <span>/</span> <b>Overview</b></div>
     <div class="top-r">
       <a class="pill replay hide" id="replayPill" href="https://github.com/LaithAbuhannun/rootline" target="_blank">▶ Replay of a real lab run · run it live on GitHub ↗</a>
       <span class="pill live" id="livePill"><span class="pulse"></span>Live</span>
@@ -59,7 +59,7 @@
       <div class="card kpi"><div class="k-l">Uptime · 1h</div><div class="k-v" id="kUptime">–</div><div class="k-s">successful checks</div></div>
       <div class="card kpi"><div class="k-l">Open incidents</div><div class="k-v" id="kOpen">–</div><div class="k-s" id="kOpenS">&nbsp;</div></div>
       <div class="card kpi"><div class="k-l">Mean time to detect</div><div class="k-v" id="kMttd">–</div><div class="k-s">fault → diagnosis</div></div>
-      <div class="card kpi"><div class="k-l">Locations healthy</div><div class="k-v" id="kLoc">–</div><div class="k-s">checking every 4s</div></div>
+      <div class="card kpi"><div class="k-l">Locations healthy</div><div class="k-v" id="kLoc">–</div><div class="k-s" id="everyTag">checking every 4s</div></div>
     </div>
 
     <div class="card span-12" id="path">
@@ -76,7 +76,7 @@
       <div class="gauges" id="gauges"></div>
     </div>
 
-    <div class="card span-7">
+    <div class="card span-7" id="availCard">
       <div class="card-h"><h3><i>▥</i>Availability</h3><span class="hint">one bar per check, newest on the right</span></div>
       <div id="strips"></div>
       <div class="card-h sub"><h3><i>⌁</i>Packet loss</h3><div class="legend" id="lossLegend"></div></div>

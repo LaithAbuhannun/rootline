@@ -42,6 +42,12 @@ def diagnose(results, last_good_ip=None):
                       f"and is slow. Other locations are fine, so the server is not the problem.",
                       [f"packet loss {p.get('loss')}% from {r['probe']}", f"ping {p.get('rtt_ms')} ms",
                        f"HTTP {r['http'].get('ms')} ms"], [r["probe"]], layer="route")
+        tls = next((r["tls"] for r in results if r.get("tls", {}).get("ok")), None)
+        if tls and tls["days_left"] < 14:
+            return _d("degraded", "cert_expiring", "SSL certificate expires soon",
+                      f"The site works, but its certificate expires in {tls['days_left']} days. After that, "
+                      f"browsers will show a security warning and most visitors will leave.",
+                      [f"certificate valid for {tls['days_left']} more days"], names, layer="tls")
         if host and (host["inode_pct"] >= 90 or host["disk_pct"] >= 90):
             return _d("degraded", "disk_pressure", "Server disk almost full",
                       "The site works, but the server is close to running out of disk space or inodes.",
@@ -98,16 +104,18 @@ def diagnose(results, last_good_ip=None):
                   f"connecting to the wrong address. Fix the DNS record.",
                   [f"shop.lab → {ip}", f"last working IP {last_good_ip}", f"TCP {', '.join(sorted(tcp))}"],
                   names, layer="dns")
-    if all(not x.get("route", {}).get("reached") for x in failing) and tcp != {"refused"}:
+    if all(not x.get("route", {}).get("reached") for x in failing) and not tcp & {"open", "refused"}:
         return _d("down", "server_unreachable", "Server is unreachable",
                   "No location can reach the server at all. The machine is off or its network is down.",
                   [f"traceroute never reaches {ip}", f"ping loss {r.get('ping', {}).get('loss')}%"], names, layer="route")
     if tcp == {"refused"}:
-        ev = ["TCP connection refused on port 8000", "ping and traceroute reach the server"]
+        port = r.get("tcp", {}).get("port", 8000)
+        ev = [f"TCP connection refused on port {port}",
+              "traceroute reaches the server" if r.get("route", {}).get("reached") else "server answers, so the network path works"]
         if host and not host.get("app_up"):
             ev.append("host agent: app process not running")
         return _d("down", "app_down", "App has crashed",
-                  "The server is up and reachable, but nothing is listening on port 8000, so the app "
+                  f"The server is up and reachable, but nothing is listening on port {port}, so the app "
                   "process has stopped. Restart it and check its last logs.", ev, names, layer="tcp")
     if tcp == {"timeout"}:
         return _d("down", "firewall", "Port blocked by firewall",
@@ -116,6 +124,17 @@ def diagnose(results, last_good_ip=None):
                   ["TCP SYN timed out on port 8000", "traceroute reaches server", "host agent on :9100 still answers"
                    if host else "ping works"], names, layer="tcp")
     status = r.get("http", {}).get("status")
+    tls = r.get("tls") or {}
+    if "open" in tcp and tls and not tls.get("ok"):
+        return _d("down", "tls_bad", "SSL certificate problem",
+                  f"The server accepts connections, but its certificate is rejected ({tls.get('error')}). "
+                  f"Browsers will block the site with a security warning.",
+                  [f"TLS: {tls.get('error')}", "TCP connection works"], names, layer="tls")
+    if "open" in tcp and not status and r.get("http", {}).get("error"):
+        return _d("down", "http_timeout", "Site is too slow to answer",
+                  "The server accepts the connection but the page never comes back in time. The app is "
+                  "probably overloaded or stuck.",
+                  ["TCP connection works", f"HTTP: {r['http']['error']}"], names, layer="http")
     if host and (host["inode_pct"] >= 95 or host["disk_pct"] >= 95):
         return _d("down", "disk_full", "Server out of disk space",
                   f"The app is running but returns errors because the server can't write files. "

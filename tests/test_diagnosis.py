@@ -71,3 +71,21 @@ def test_dns_lost_to_packet_loss_is_a_network_problem():
 def test_heavy_loss_but_some_pings_get_through_is_not_a_broken_route():
     bad = probe("US", reached=False, loss=60, tcp="timeout", http_ok=False, status=None)
     assert code([probe("Sydney"), bad]) == "net_degraded"
+
+
+def test_real_site_that_blocks_traceroute_but_has_bad_certificate():
+    bad = probe("Mac", reached=False, loss=100, http_ok=False, status=None, host=None)
+    bad["tls"] = {"ok": False, "error": "certificate has expired"}
+    assert code([bad]) == "tls_bad"
+
+
+def test_certificate_expiring_soon():
+    good = probe("Mac", host=None)
+    good["tls"] = {"ok": True, "days_left": 5}
+    assert code([good]) == "cert_expiring"
+
+
+def test_slow_site():
+    bad = probe("Mac", http_ok=False, status=None, host=None)
+    bad["http"]["error"] = "TimeoutError"
+    assert code([bad]) == "http_timeout"

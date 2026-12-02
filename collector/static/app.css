@@ -76,14 +76,14 @@ main{flex:1;min-width:0;padding:0 28px 40px}
 .k-v.bad{color:var(--down)} .k-v.good{color:var(--ok)}
 
 /* root cause chain */
-.chain{display:grid;grid-template-columns:150px 1fr;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.chain{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--line)}
 .chain:first-child{border-top:0;padding-top:2px}
 .loc-name{display:flex;align-items:center;gap:9px;font-weight:600}
 .loc-name .dot{width:9px;height:9px;border-radius:50%}
 .loc-sub{color:var(--dim);font:11px var(--mono);margin-top:3px;padding-left:18px}
 .steps{display:flex;align-items:center}
-.step{flex:1;min-width:0;display:flex;align-items:center}
-.node{flex:none;width:100%;max-width:178px;border:1px solid var(--line2);background:var(--panel2);border-radius:11px;padding:10px 12px;position:relative;transition:border-color .3s,background .3s}
+.step{flex:1 1 0;min-width:0;display:flex;align-items:center}
+.node{flex:1 1 auto;min-width:0;border:1px solid var(--line2);background:var(--panel2);border-radius:11px;padding:10px 12px;position:relative;transition:border-color .3s,background .3s}
 .node .n-t{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .node .n-t b{width:8px;height:8px;border-radius:50%;background:var(--dim)}
 .node .n-v{font:12.5px var(--mono);margin-top:5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -95,7 +95,7 @@ main{flex:1;min-width:0;padding:0 28px 40px}
 .node.warn.root{box-shadow:0 0 0 4px #fbbf2422;animation:none}.node.warn.root::after{background:var(--warn);content:"DEGRADED"}
 @keyframes rootglow{50%{box-shadow:0 0 0 7px #f8717111}}
 .node.skip{opacity:.38}
-.link{flex:1;height:2px;margin:0 6px;background:var(--line2);position:relative;min-width:14px;overflow:hidden;border-radius:2px}
+.link{flex:0 0 22px;height:2px;margin:0 5px;background:var(--line2);position:relative;overflow:hidden;border-radius:2px}
 .link.ok{background:#34d39940}
 .link.ok::after{content:"";position:absolute;top:0;left:-30%;width:30%;height:100%;background:linear-gradient(90deg,transparent,var(--ok),transparent);animation:flow 1.6s linear infinite}
 .link.bad{background:repeating-linear-gradient(90deg,#f8717188 0 5px,transparent 5px 9px)}

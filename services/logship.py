@@ -24,7 +24,7 @@ def _sender():
         try:
             req = urllib.request.Request(COLLECTOR + "/api/logs", data=json.dumps(batch).encode(),
                                          headers={"Content-Type": "application/json"})
-            urllib.request.urlopen(req, timeout=2).read()
+            urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=2).read()
         except Exception:
             pass  # collector unreachable: drop the batch instead of blocking
 

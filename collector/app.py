@@ -8,6 +8,8 @@ from diagnosis import diagnose
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DB = os.environ.get("ROOTLINE_DB", "/tmp/rootline/rootline.db")
+os.makedirs(os.path.dirname(DB), exist_ok=True)
+REAL = os.environ.get("ROOTLINE_MODE") == "real"   # real websites: no lab, no chaos buttons
 FAULTS = {
     "app_crash": ("App crash", "Kill the shop app process"),
     "firewall": ("Firewall block", "Drop all traffic to port 8000"),
@@ -16,6 +18,8 @@ FAULTS = {
     "packet_loss": ("Packet loss (US)", "300 ms delay + 30% loss on US link"),
     "disk_full": ("Disk out of inodes", "Fill every file slot on the server"),
 }
+if REAL:
+    FAULTS = {}
 STALE_S = 60  # a quiet checker is NOT a healthy checker: keep its last result for a minute
 
 app = Flask(__name__, static_folder="static")
@@ -130,7 +134,7 @@ def get_state():
     oks = [json.loads(x[0]).get("http", {}).get("ok") for x in hour]
     det = [i[8] - i[7] for i in incs if i[8] and i[7]]
     return jsonify(
-        now=now, diagnosis=d, latest=state["latest"], series=series,
+        now=now, mode="real" if REAL else "lab", diagnosis=d, latest=state["latest"], series=series,
         uptime=round(100 * sum(1 for o in oks if o) / len(oks), 2) if oks else None,
         mttd=round(sum(det) / len(det), 1) if det else None,
         incidents=[{"id": i[0], "code": i[1], "title": i[2], "summary": i[3], "status": i[4],
@@ -164,4 +168,4 @@ if __name__ == "__main__":
     with lock:
         add_log("rootline", "INFO", "collector started", port=8080)
         db.commit()
-    app.run(host="0.0.0.0", port=8080, threaded=True)
+    app.run(host=os.environ.get("ROOTLINE_HOST", "127.0.0.1" if REAL else "0.0.0.0"), port=int(os.environ.get("ROOTLINE_PORT", 8080)), threaded=True)

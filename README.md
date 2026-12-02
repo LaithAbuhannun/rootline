@@ -62,7 +62,19 @@ To prove it works, the repo includes a **lab**: a small fake network built with 
 | Packet loss (US) | `tc netem` delay + loss (or iptables random drop) | Slow/unreliable network from US West |
 | Disk full | fill every inode on the app's volume | Server out of disk space |
 
-## Run it
+## Check a real website
+
+Works on macOS or Linux, no root needed. It checks DNS, the network route, the TCP connection, the **SSL certificate** (valid? days until it expires?) and the page itself, then tells you what's wrong.
+
+```bash
+git clone https://github.com/LaithAbuhannun/rootline && cd rootline
+./run_real.sh https://example.com          # dashboard opens at http://localhost:8080
+./run_real.sh https://example.com "Sydney"  # optional: name this checker location
+```
+
+Real-site mode only looks; it never changes anything, so the Chaos lab is hidden. Server health (disk, inodes) needs the agent running on the server, so it only shows for servers you run. Many sites block ping/traceroute; Rootline treats a server that answers on TCP as reachable even if ping is blocked.
+
+## Run the lab
 
 Needs Linux with root, e.g. an Ubuntu VM. On a Mac: `brew install multipass && multipass launch -n rootline -c 2 -m 2G`.
 

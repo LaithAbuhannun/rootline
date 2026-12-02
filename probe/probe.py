@@ -8,15 +8,27 @@ layer by layer, the same way a request travels:
   5. Host  - how is the server machine itself doing? (disk, inodes, memory)
 
 Every few seconds it sends the full result to the collector."""
-import argparse, json, os, re, socket, subprocess, sys, time, urllib.request
-
-import dns.resolver
+import argparse, json, os, platform, re, socket, ssl, subprocess, sys, time, urllib.parse, urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "services"))
 from logship import log, COLLECTOR
 
 
+MAC = platform.system() == "Darwin"
+
+
+def check_dns_system(name):
+    """Real-site mode: use the computer's normal DNS, exactly what your browser would use."""
+    t0 = time.perf_counter()
+    try:
+        ip = socket.getaddrinfo(name, None, socket.AF_INET)[0][4][0]
+        return {"ok": True, "ip": ip, "ms": round((time.perf_counter() - t0) * 1000, 1)}
+    except socket.gaierror as e:
+        return {"ok": False, "ip": None, "error": "NXDOMAIN" if e.errno in (socket.EAI_NONAME, 8) else str(e)}
+
+
 def check_dns(name, server):
+    import dns.resolver
     r = dns.resolver.Resolver(configure=False)
     r.nameservers = [server]
     r.timeout = 0.8   # wait up to 0.8s per try...
@@ -31,22 +43,26 @@ def check_dns(name, server):
 
 
 def check_ping(ip, count=10):
-    out = subprocess.run(["ping", "-n", "-c", str(count), "-i", "0.2", "-W", "1", ip],
-                         capture_output=True, text=True).stdout
+    # macOS only lets normal users ping once a second, Linux can go faster
+    cmd = ["ping", "-n", "-c", "4", "-i", "1", "-t", "5", ip] if MAC else \
+          ["ping", "-n", "-c", str(count), "-i", "0.2", "-W", "1", ip]
+    out = subprocess.run(cmd, capture_output=True, text=True).stdout
     loss = re.search(r"([\d.]+)% packet loss", out)
     rtt = re.search(r"= [\d.]+/([\d.]+)/", out)
     return {"loss": float(loss.group(1)) if loss else 100.0, "rtt_ms": float(rtt.group(1)) if rtt else None}
 
 
-def check_route(ip):
+def check_route(ip, max_hops=6):
     """traceroute lists every router (hop) the packets pass through on the way."""
-    res = subprocess.run(["traceroute", "-n", "-q", "2", "-w", "1", "-m", "6", ip],
+    res = subprocess.run(["traceroute", "-n", "-q", "2", "-w", "1", "-m", str(max_hops), ip],
                          capture_output=True, text=True)
     hops = []
-    for line in res.stdout.splitlines()[1:]:
+    for line in res.stdout.splitlines():
         parts = line.split()
-        if len(parts) >= 2:
-            hops.append(parts[1])
+        if len(parts) >= 2 and parts[0].isdigit():
+            hops.append(next((p for p in parts[1:] if re.match(r"^\d+\.\d+\.\d+\.\d+$", p)), "*"))
+    while hops and hops[-1] == "*" and len(hops) > 1 and hops[-2] == "*":
+        hops.pop()
     reached = bool(hops) and hops[-1] == ip
     err = res.stderr.strip().splitlines()[-1] if res.stderr.strip() else None
     return {"reached": reached, "hops": hops, "error": err}
@@ -59,15 +75,48 @@ def check_tcp(ip, port):
     t0 = time.perf_counter()
     try:
         s.connect((ip, port))
-        return {"state": "open", "ms": round((time.perf_counter() - t0) * 1000, 1)}
+        return {"state": "open", "port": port, "ms": round((time.perf_counter() - t0) * 1000, 1)}
     except ConnectionRefusedError:
-        return {"state": "refused"}  # server answered "nothing listening here" (TCP RST)
+        return {"state": "refused", "port": port}  # server answered "nothing listening here" (TCP RST)
     except socket.timeout:
         return {"state": "timeout"}  # no answer at all: packets dropped somewhere
     except OSError as e:
         return {"state": "unreachable", "error": e.strerror}
     finally:
         s.close()
+
+
+def check_tls(host, ip, port):
+    """For https sites: is the certificate valid, and how many days until it expires?"""
+    t0 = time.perf_counter()
+    ctx = ssl.create_default_context()
+    try:
+        with socket.create_connection((ip, port), timeout=4) as raw, ctx.wrap_socket(raw, server_hostname=host) as s:
+            cert = s.getpeercert()
+        days = int((ssl.cert_time_to_seconds(cert["notAfter"]) - time.time()) // 86400)
+        return {"ok": True, "days_left": days, "ms": round((time.perf_counter() - t0) * 1000, 1)}
+    except ssl.SSLCertVerificationError as e:
+        return {"ok": False, "error": e.verify_message or "certificate rejected"}
+    except Exception as e:
+        return {"ok": False, "error": type(e).__name__}
+
+
+NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def check_http_url(url):
+    """Real-site mode: request the actual URL like a browser would (following redirects)."""
+    t0 = time.perf_counter()
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Rootline uptime checker)"})
+    try:
+        with NO_PROXY.open(req, timeout=8) as r:
+            return {"ok": True, "status": r.status, "ms": round((time.perf_counter() - t0) * 1000, 1)}
+    except urllib.error.HTTPError as e:
+        # 4xx means the server is up and answering (often a bot block); only 5xx counts as down
+        return {"ok": e.code < 500, "status": e.code, "ms": round((time.perf_counter() - t0) * 1000, 1)}
+    except Exception as e:
+        reason = getattr(e, "reason", e)
+        return {"ok": False, "status": None, "error": type(reason).__name__ if not isinstance(reason, str) else reason}
 
 
 def check_http(ip, port, path):
@@ -89,7 +138,34 @@ def check_host(ip):
         return {"ok": False}
 
 
+ROUTE_CACHE = {"at": 0, "res": None}
+
+
+def run_once_real(a):
+    """Checks a real website. Traceroute is slow on the real internet, so it only runs
+    every minute, or straight away when something looks wrong."""
+    u = urllib.parse.urlparse(a.url)
+    port = u.port or (443 if u.scheme == "https" else 80)
+    res = {"probe": a.name, "ts": time.time(), "target": u.hostname, "url": a.url}
+    res["dns"] = check_dns_system(u.hostname)
+    ip = res["dns"]["ip"]
+    if not ip:
+        return res
+    res["ping"] = check_ping(ip)
+    res["tcp"] = check_tcp(ip, port)
+    if u.scheme == "https" and res["tcp"]["state"] == "open":
+        res["tls"] = check_tls(u.hostname, ip, port)
+    res["http"] = check_http_url(a.url) if res["tcp"]["state"] == "open" else {"ok": False, "skipped": True}
+    trouble = not res["http"].get("ok")
+    if trouble or time.time() - ROUTE_CACHE["at"] > 60 or ROUTE_CACHE["res"] is None:
+        ROUTE_CACHE.update(at=time.time(), res=check_route(ip, max_hops=20))
+    res["route"] = ROUTE_CACHE["res"]
+    return res
+
+
 def run_once(a):
+    if a.url:
+        return run_once_real(a)
     res = {"probe": a.name, "ts": time.time(), "target": a.target}
     res["dns"] = check_dns(a.target, a.dns)
     ip = res["dns"]["ip"]
@@ -110,7 +186,13 @@ def main():
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--path", default="/api/checkout")
     p.add_argument("--every", type=float, default=4)
+    p.add_argument("--url", help="check a real website instead of the lab, e.g. https://example.com")
     a = p.parse_args()
+    if a.url:
+        if "://" not in a.url:
+            a.url = "https://" + a.url
+        a.target = urllib.parse.urlparse(a.url).hostname
+        a.every = max(a.every, 10)
     log(f"probe:{a.name}", "INFO", "checker started", target=a.target)
     last_ok = None
     while True:
@@ -126,7 +208,7 @@ def main():
         try:
             req = urllib.request.Request(COLLECTOR + "/api/report", data=json.dumps(res).encode(),
                                          headers={"Content-Type": "application/json"})
-            urllib.request.urlopen(req, timeout=3).read()
+            NO_PROXY.open(req, timeout=3).read()
         except Exception as e:
             print("could not reach collector:", e, flush=True)
         time.sleep(max(0.5, a.every - (time.time() - t0)))

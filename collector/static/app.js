@@ -1,8 +1,8 @@
 // Rootline dashboard: polls the collector every 2 s and redraws.
 const $ = (s) => document.querySelector(s);
 const COLORS = ['#60a5fa', '#c084fc', '#34d399', '#f59e0b'];
-const LAYERS = ['dns', 'route', 'tcp', 'http', 'host'];
-const LAYER_NAMES = { dns: 'DNS', route: 'Route', tcp: 'TCP', http: 'HTTP', host: 'Host' };
+let LAYERS = ['dns', 'route', 'tcp', 'http', 'host'];
+const LAYER_NAMES = { dns: 'DNS', route: 'Route', tcp: 'TCP', tls: 'TLS', http: 'HTTP', host: 'Host' };
 const FAULT_ICONS = { app_crash: '⏻', firewall: '⛨', dns_wrong: '⌖', route_broken: '⤳', packet_loss: '⌁', disk_full: '▤' };
 let probeColor = {};
 let logSince = 0, logFilter = '', logPaused = false, allLogs = [];
@@ -76,22 +76,31 @@ function layerStates(r) {
   val.dns = r.dns?.ok ? `${r.dns.ip} · ${fmtMs(r.dns.ms)}` : (r.dns?.error || 'no answer');
   if (!r.dns?.ip) { ['route', 'tcp', 'http', 'host'].forEach((l) => { st[l] = 'skip'; val[l] = 'skipped'; }); return { st, val }; }
   const p = r.ping || {}, rt = r.route || {};
-  st.route = !rt.reached ? 'bad' : (p.loss >= 10 || p.rtt_ms >= 150) ? 'warn' : 'ok';
-  val.route = rt.reached ? `${rt.hops.length} hops · ${fmtMs(p.rtt_ms)}${p.loss ? ` · ${p.loss}% loss` : ''}` : `stops at ${rt.hops?.slice(-1)[0] || 'checker'}`;
+  const answered = ['open', 'refused'].includes(r.tcp?.state);
+  // Real sites often block ping/traceroute; if the server answers on TCP, the path clearly works.
+  st.route = rt.reached ? ((p.loss >= 10 && p.loss < 100) || p.rtt_ms >= 150 ? 'warn' : 'ok') : answered ? 'ok' : 'bad';
+  val.route = rt.reached ? `${rt.hops.length} hops · ${fmtMs(p.rtt_ms)}${p.loss ? ` · ${p.loss}% loss` : ''}`
+    : answered ? `${(rt.hops || []).filter((h) => h !== '*').length} hops seen · ping ${p.loss === 100 ? 'blocked' : fmtMs(p.rtt_ms)}`
+    : `stops at ${rt.hops?.filter((h) => h !== '*').slice(-1)[0] || 'checker'}`;
   const tcp = r.tcp?.state;
   st.tcp = tcp === 'open' ? 'ok' : 'bad';
-  val.tcp = tcp === 'open' ? `open :8000 · ${fmtMs(r.tcp.ms)}` : tcp;
+  val.tcp = tcp === 'open' ? `open :${r.tcp.port || 8000} · ${fmtMs(r.tcp.ms)}` : tcp;
+  if (r.tls) {
+    st.tls = !r.tls.ok ? 'bad' : r.tls.days_left < 14 ? 'warn' : 'ok';
+    val.tls = r.tls.ok ? `valid · ${r.tls.days_left} days left` : r.tls.error;
+  } else { st.tls = 'skip'; val.tls = r.tcp?.state === 'open' ? 'not https' : 'skipped'; }
   const h = r.http || {};
   st.http = h.skipped ? 'skip' : h.ok ? (h.ms > 1000 ? 'warn' : 'ok') : 'bad';
   val.http = h.skipped ? 'skipped' : h.status ? `${h.status} · ${fmtMs(h.ms)}` : (h.error || 'no response');
   const ho = r.host || {};
   st.host = !ho.ok ? 'skip' : (!ho.app_up || ho.inode_pct >= 95 || ho.disk_pct >= 95) ? 'bad' : (ho.inode_pct >= 90 || ho.disk_pct >= 90) ? 'warn' : 'ok';
-  val.host = !ho.ok ? 'agent unreachable' : !ho.app_up ? 'app process down' : `inodes ${ho.inode_pct}% · mem ${ho.mem_pct}%`;
+  val.host = !ho.ok ? (r.url ? 'no agent (not your server)' : 'agent unreachable') : !ho.app_up ? 'app process down' : `inodes ${ho.inode_pct}% · mem ${ho.mem_pct}%`;
   return { st, val };
 }
 
 function renderChains(latest, diag) {
   const names = Object.keys(latest).sort();
+  LAYERS = Object.values(latest).some((r) => r.url) ? ['dns', 'route', 'tcp', 'tls', 'http', 'host'] : ['dns', 'route', 'tcp', 'http', 'host'];
   $('#chains').innerHTML = names.map((n) => {
     const r = latest[n];
     const { st, val } = layerStates(r);
@@ -102,7 +111,7 @@ function renderChains(latest, diag) {
       const link = i < LAYERS.length - 1 ? `<div class="link ${st[l] === 'ok' && st[LAYERS[i + 1]] !== 'skip' ? 'ok' : st[l] === 'bad' ? 'bad' : ''}"></div>` : '';
       return `<div class="step"><div class="node ${st[l]} ${root === l ? 'root' : ''}"><div class="n-t"><b></b>${LAYER_NAMES[l]}</div><div class="n-v" title="${esc(val[l])}">${esc(val[l])}</div></div>${link}</div>`;
     }).join('');
-    return `<div class="chain"><div><div class="loc-name"><span class="dot" style="background:${colorOf(n)}"></span>${esc(n)}</div><div class="loc-sub">→ ${esc(r.target)}</div></div><div class="steps">${nodes}</div></div>`;
+    return `<div class="chain"><div><div class="loc-name"><span class="dot" style="background:${colorOf(n)}"></span>${esc(n)}</div><div class="loc-sub">→ ${esc(r.target)}${r.dns?.ip ? ' · ' + esc(r.dns.ip) : ''}</div></div><div class="steps">${nodes}</div></div>`;
   }).join('') || '<div class="empty">Waiting for checkers…</div>';
 }
 
@@ -153,7 +162,7 @@ const level = (v, w = 75, b = 90) => v >= b ? '#f87171' : v >= w ? '#fbbf24' : '
 
 function renderGauges(latest) {
   const h = Object.values(latest).map((r) => r.host).find((x) => x?.ok);
-  if (!h) { $('#gauges').innerHTML = '<div class="empty" style="grid-column:span 2">Host agent unreachable</div>'; $('#hostState').textContent = ''; return; }
+  if (!h) { $('#gauges').innerHTML = `<div class="empty" style="grid-column:span 2">${Object.values(latest).some((r) => r.url) ? 'Server health needs the Rootline agent installed on the server, so it is only available for servers you run.' : 'Host agent unreachable'}</div>`; $('#hostState').textContent = ''; return; }
   $('#hostState').innerHTML = h.app_up ? '<span style="color:#34d399">● app running</span>' : '<span style="color:#f87171">● app process down</span>';
   const load = Math.min(100, h.load1 * 50);
   $('#gauges').innerHTML = [
@@ -213,6 +222,13 @@ async function refresh() {
   renderGauges(s.latest);
   renderStrips(s.series);
   renderFaults(s.faults);
+  const real = s.mode === 'real';
+  $('#modeTag').textContent = real ? 'real-site mode' : DEMO ? 'recorded replay' : 'lab mode';
+  $('#everyTag').textContent = real ? 'checking every 10s' : 'checking every 4s';
+  $('#chaos').classList.toggle('hide', real); $('#navChaos').classList.toggle('hide', real);
+  $('#availCard').className = `card ${real ? 'span-12' : 'span-7'}`;
+  const site = Object.values(s.latest)[0]?.target;
+  if (site) { $('#projName').textContent = site; $('#crumbName').textContent = site; document.title = `Rootline · ${site}`; }
   renderIncidents(s.incidents, s.now);
   const names = Object.keys(s.series).sort();
   lineChart($('#latChart'), names.map((n) => ({ name: n, color: colorOf(n), points: s.series[n].map((p) => ({ t: p.ts, v: p.ok ? p.http_ms : null, fail: !p.ok })) })), { unit: 'ms', min: 5, fmt: (v) => v < 10 ? +v.toFixed(1) : Math.round(v) });
