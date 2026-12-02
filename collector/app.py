@@ -5,7 +5,7 @@ Two modes:
   lab  - the checkers (separate processes) POST their results to /api/report (one site, id 0)
   real - you paste website links into the dashboard; the collector checks each one itself,
          every 10 seconds, from this computer. Sites are saved, so they survive a restart."""
-import json, logging, os, sqlite3, subprocess, sys, threading, time, urllib.parse
+import hmac, ipaddress, json, logging, os, socket, sqlite3, subprocess, sys, threading, time, urllib.parse
 from flask import Flask, jsonify, request, send_from_directory
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -28,6 +28,8 @@ if REAL:
 STALE_S = 60  # a quiet checker is NOT a healthy checker: keep its last result for a minute
 CHECK_EVERY = float(os.environ.get("ROOTLINE_EVERY", 10))
 MAX_SITES = 20
+PASSWORD = os.environ.get("ROOTLINE_PASSWORD")        # online version: ask for this before showing anything
+PUBLIC = os.environ.get("ROOTLINE_PUBLIC") == "1"     # online version: refuse private/internal addresses
 
 app = Flask(__name__, static_folder="static")
 logging.getLogger("werkzeug").setLevel(logging.ERROR)
@@ -168,6 +170,26 @@ def current_site(arg):
     return sid if sid in ids else (ids[0] if ids else None)
 
 
+@app.before_request
+def require_password():
+    if not PASSWORD:
+        return None
+    auth = request.authorization
+    if auth and hmac.compare_digest(auth.password or "", PASSWORD):
+        return None
+    return ("Password needed", 401, {"WWW-Authenticate": 'Basic realm="Rootline"'})
+
+
+def is_internal(host):
+    """True if the host points at this machine or a private network (blocked in the online version,
+    so nobody can use Rootline to poke around the server's own network)."""
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except socket.gaierror:
+        return False
+    return any(not ipaddress.ip_address(i[4][0]).is_global for i in infos)
+
+
 @app.get("/api/sites")
 def list_sites():
     now = time.time()
@@ -196,6 +218,8 @@ def add_site():
         if not api_url:
             return jsonify(error="The backend check URL doesn't look right"), 400
     host = urllib.parse.urlparse(url).hostname
+    if PUBLIC and (is_internal(host) or (api_url and is_internal(urllib.parse.urlparse(api_url).hostname))):
+        return jsonify(error="That address is on a private network, so it can't be checked from the internet"), 400
     with lock:
         n = db.execute("SELECT COUNT(*) FROM sites").fetchone()[0]
         if n >= MAX_SITES:
@@ -321,6 +345,13 @@ def boot():
         add_log("rootline", "INFO", "collector started", port=8080)
         db.commit()
         if REAL:   # resume watching the sites saved last time
+            # ROOTLINE_SEED_SITES="a.com,b.com" adds these on startup (the free online server forgets its data)
+            for raw in filter(None, (s.strip() for s in os.environ.get("ROOTLINE_SEED_SITES", "").split(","))):
+                url = normalize(raw)
+                if url and not db.execute("SELECT 1 FROM sites WHERE url=?", (url,)).fetchone():
+                    db.execute("INSERT INTO sites(url,api_url,host,added) VALUES(?,?,?,?)",
+                               (url, None, urllib.parse.urlparse(url).hostname, time.time()))
+            db.commit()
             for row in db.execute("SELECT id,url,api_url FROM sites ORDER BY id").fetchall():
                 start_monitor(row)
 

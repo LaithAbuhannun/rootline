@@ -78,6 +78,10 @@ Then **paste any link into the Websites box** on the left and press Add. Rootlin
 
 Real-site mode only looks; it never changes anything, so the Chaos lab is hidden. Server health (disk, inodes) needs the agent running on the server, so it only shows for servers you run. Many sites block ping/traceroute; Rootline treats a server that answers on TCP as reachable even if ping is blocked.
 
+## Put it online (Render, free)
+
+The repo has a `Dockerfile` and `render.yaml`. On render.com: New → Blueprint → pick this repo, set `ROOTLINE_PASSWORD` (the dashboard password) and optionally `ROOTLINE_SEED_SITES` (e.g. `example.com,other.com`). The online version refuses private/internal addresses and asks for the password before showing anything. The free tier sleeps when idle and forgets added sites, so seed the ones you care about.
+
 ## Run the lab
 
 Needs Linux with root, e.g. an Ubuntu VM. On a Mac: `brew install multipass && multipass launch -n rootline -c 2 -m 2G`.

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: rootline
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: ROOTLINE_PASSWORD   # you type this once when deploying; it's the password for the dashboard
+        sync: false
+      - key: ROOTLINE_SEED_SITES  # optional: sites to watch from the start, e.g. example.com,other.com
+        sync: false

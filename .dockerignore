@@ -1,0 +1,4 @@
+.git
+__pycache__
+bench_results_*.json
+docs
