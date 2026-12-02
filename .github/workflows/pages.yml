@@ -1,0 +1,29 @@
+name: pages
+# Publishes the dashboard to GitHub Pages. Pages only hosts static files, so the site
+# replays a recorded lab run (collector/static/demo/recording.json).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build site
+        run: |
+          mkdir -p _site/static
+          cp collector/static/index.html _site/
+          cp -r collector/static/* _site/static/
+          cp docs/dashboard.png _site/static/ 2>/dev/null || true
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+      - id: deploy
+        uses: actions/deploy-pages@v4

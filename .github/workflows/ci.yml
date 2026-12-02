@@ -1,0 +1,20 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install flask dnspython pytest
+      - name: Unit tests (diagnosis rules)
+        run: python -m pytest -q tests
+      - name: Full lab test (build fake network, break it, score it)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q iproute2 iptables iputils-ping traceroute dnsmasq
+          sudo systemctl disable --now dnsmasq || true
+          sudo pip install --break-system-packages flask dnspython
+          sudo bash lab/start_all.sh
+          sleep 20
+          sudo python3 bench.py --rounds 1

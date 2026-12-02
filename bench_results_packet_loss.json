@@ -1,0 +1,91 @@
+{
+  "summary": {
+    "runs": 10,
+    "correct": 10,
+    "accuracy_pct": 100.0,
+    "mean_detect_s": 7.1,
+    "max_detect_s": 11.1
+  },
+  "results": [
+    {
+      "round": 1,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 11.1,
+      "correct": true
+    },
+    {
+      "round": 2,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 6.5,
+      "correct": true
+    },
+    {
+      "round": 3,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 7.0,
+      "correct": true
+    },
+    {
+      "round": 4,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 8.0,
+      "correct": true
+    },
+    {
+      "round": 5,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 8.0,
+      "correct": true
+    },
+    {
+      "round": 6,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 6.5,
+      "correct": true
+    },
+    {
+      "round": 7,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 8.6,
+      "correct": true
+    },
+    {
+      "round": 8,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 5.0,
+      "correct": true
+    },
+    {
+      "round": 9,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 7.0,
+      "correct": true
+    },
+    {
+      "round": 10,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 3.0,
+      "correct": true
+    }
+  ]
+}

@@ -1,0 +1,251 @@
+{
+  "summary": {
+    "runs": 30,
+    "correct": 29,
+    "accuracy_pct": 96.7,
+    "mean_detect_s": 6.4,
+    "max_detect_s": 16.6
+  },
+  "results": [
+    {
+      "round": 1,
+      "fault": "app_crash",
+      "expected": "app_down",
+      "diagnosis": "app_down",
+      "first_alert_s": 2.0,
+      "correct": true
+    },
+    {
+      "round": 1,
+      "fault": "firewall",
+      "expected": "firewall",
+      "diagnosis": "firewall",
+      "first_alert_s": 7.0,
+      "correct": true
+    },
+    {
+      "round": 1,
+      "fault": "dns_wrong",
+      "expected": "dns_wrong",
+      "diagnosis": "dns_wrong",
+      "first_alert_s": 16.6,
+      "correct": true
+    },
+    {
+      "round": 1,
+      "fault": "route_broken",
+      "expected": "route_broken",
+      "diagnosis": "route_broken",
+      "first_alert_s": 4.0,
+      "correct": true
+    },
+    {
+      "round": 1,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 5.0,
+      "correct": true
+    },
+    {
+      "round": 1,
+      "fault": "disk_full",
+      "expected": "disk_full",
+      "diagnosis": "disk_full",
+      "first_alert_s": 3.5,
+      "correct": true
+    },
+    {
+      "round": 2,
+      "fault": "app_crash",
+      "expected": "app_down",
+      "diagnosis": "app_down",
+      "first_alert_s": 4.0,
+      "correct": true
+    },
+    {
+      "round": 2,
+      "fault": "firewall",
+      "expected": "firewall",
+      "diagnosis": "firewall",
+      "first_alert_s": 7.0,
+      "correct": true
+    },
+    {
+      "round": 2,
+      "fault": "dns_wrong",
+      "expected": "dns_wrong",
+      "diagnosis": "dns_wrong",
+      "first_alert_s": 14.1,
+      "correct": true
+    },
+    {
+      "round": 2,
+      "fault": "route_broken",
+      "expected": "route_broken",
+      "diagnosis": "route_broken",
+      "first_alert_s": 5.0,
+      "correct": true
+    },
+    {
+      "round": 2,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 8.1,
+      "correct": true
+    },
+    {
+      "round": 2,
+      "fault": "disk_full",
+      "expected": "disk_full",
+      "diagnosis": "disk_full",
+      "first_alert_s": 1.0,
+      "correct": true
+    },
+    {
+      "round": 3,
+      "fault": "app_crash",
+      "expected": "app_down",
+      "diagnosis": "app_down",
+      "first_alert_s": 1.0,
+      "correct": true
+    },
+    {
+      "round": 3,
+      "fault": "firewall",
+      "expected": "firewall",
+      "diagnosis": "firewall",
+      "first_alert_s": 7.1,
+      "correct": true
+    },
+    {
+      "round": 3,
+      "fault": "dns_wrong",
+      "expected": "dns_wrong",
+      "diagnosis": "dns_wrong",
+      "first_alert_s": 16.1,
+      "correct": true
+    },
+    {
+      "round": 3,
+      "fault": "route_broken",
+      "expected": "route_broken",
+      "diagnosis": "route_broken",
+      "first_alert_s": 1.0,
+      "correct": true
+    },
+    {
+      "round": 3,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 9.1,
+      "correct": true
+    },
+    {
+      "round": 3,
+      "fault": "disk_full",
+      "expected": "disk_full",
+      "diagnosis": "disk_full",
+      "first_alert_s": 1.0,
+      "correct": true
+    },
+    {
+      "round": 4,
+      "fault": "app_crash",
+      "expected": "app_down",
+      "diagnosis": "app_down",
+      "first_alert_s": 1.0,
+      "correct": true
+    },
+    {
+      "round": 4,
+      "fault": "firewall",
+      "expected": "firewall",
+      "diagnosis": "firewall",
+      "first_alert_s": 6.6,
+      "correct": true
+    },
+    {
+      "round": 4,
+      "fault": "dns_wrong",
+      "expected": "dns_wrong",
+      "diagnosis": "dns_wrong",
+      "first_alert_s": 16.1,
+      "correct": true
+    },
+    {
+      "round": 4,
+      "fault": "route_broken",
+      "expected": "route_broken",
+      "diagnosis": "route_broken",
+      "first_alert_s": 4.0,
+      "correct": true
+    },
+    {
+      "round": 4,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "net_degraded",
+      "first_alert_s": 8.6,
+      "correct": true
+    },
+    {
+      "round": 4,
+      "fault": "disk_full",
+      "expected": "disk_full",
+      "diagnosis": "disk_full",
+      "first_alert_s": 2.0,
+      "correct": true
+    },
+    {
+      "round": 5,
+      "fault": "app_crash",
+      "expected": "app_down",
+      "diagnosis": "app_down",
+      "first_alert_s": 4.0,
+      "correct": true
+    },
+    {
+      "round": 5,
+      "fault": "firewall",
+      "expected": "firewall",
+      "diagnosis": "firewall",
+      "first_alert_s": 6.6,
+      "correct": true
+    },
+    {
+      "round": 5,
+      "fault": "dns_wrong",
+      "expected": "dns_wrong",
+      "diagnosis": "dns_wrong",
+      "first_alert_s": 13.6,
+      "correct": true
+    },
+    {
+      "round": 5,
+      "fault": "route_broken",
+      "expected": "route_broken",
+      "diagnosis": "route_broken",
+      "first_alert_s": 4.0,
+      "correct": true
+    },
+    {
+      "round": 5,
+      "fault": "packet_loss",
+      "expected": "net_degraded",
+      "diagnosis": "route_broken",
+      "first_alert_s": 12.7,
+      "correct": false
+    },
+    {
+      "round": 5,
+      "fault": "disk_full",
+      "expected": "disk_full",
+      "diagnosis": "disk_full",
+      "first_alert_s": 1.0,
+      "correct": true
+    }
+  ]
+}
