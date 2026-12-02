@@ -6,9 +6,14 @@ Rootline checks a website from two locations, layer by layer (DNS → network ro
 
 To prove it works, the repo includes a **lab**: a small fake network built with Linux network namespaces, which you can break in 6 realistic ways from the dashboard's *Chaos lab*. A benchmark breaks it 30 times and scores the diagnosis.
 
-**Live demo:** https://laithabuhannun.github.io/rootline/ (a replay of a real recorded lab run; GitHub Pages can't run the Linux lab. Click *Break* in the Chaos lab to jump to that incident.)
+**Live:** https://rootline-je9x.onrender.com: the real thing, checking real websites 24/7 on Render (password-protected; paste any link to monitor it).
+**Demo:** https://laithabuhannun.github.io/rootline/: a replay of a recorded lab run, no login needed. Click *Break* in the Chaos lab to jump to that incident.
+
+**Features:** paste-a-link monitoring of up to 20 sites · DNS, route, TCP, TLS certificate, HTTP and optional backend checks · plain-English root cause · automatic incidents with debouncing · live logs · Docker + Gunicorn deploy with password and SSRF protection.
 
 ![dashboard](docs/dashboard.png)
+
+![real-site mode](docs/dashboard-real.png)
 
 ## Results
 
