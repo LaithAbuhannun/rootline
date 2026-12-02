@@ -79,9 +79,9 @@ def check_tcp(ip, port):
     except ConnectionRefusedError:
         return {"state": "refused", "port": port}  # server answered "nothing listening here" (TCP RST)
     except socket.timeout:
-        return {"state": "timeout"}  # no answer at all: packets dropped somewhere
+        return {"state": "timeout", "port": port}  # no answer at all: packets dropped somewhere
     except OSError as e:
-        return {"state": "unreachable", "error": e.strerror}
+        return {"state": "unreachable", "port": port, "error": e.strerror}
     finally:
         s.close()
 

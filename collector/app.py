@@ -290,7 +290,7 @@ def get_state():
         site = current_site(request.args.get("site"))
         if site is None:   # real mode, nothing added yet
             d = {"status": "unknown", "code": "no_sites", "title": "Add a website to start",
-                 "summary": "Paste a link in the box on the left, like example.com. Rootline will check it every 10 seconds "
+                 "summary": "Paste a link in the box above, or try one of these. Rootline will check it every 10 seconds "
                             "and tell you the root cause if something breaks.", "evidence": [], "affected": [], "layer": None}
             return jsonify(now=now, mode="real", site=None, diagnosis=d, latest={}, series={}, uptime=None, mttd=None,
                            incidents=[], faults=[])

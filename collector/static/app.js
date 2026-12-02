@@ -168,7 +168,7 @@ const level = (v, w = 75, b = 90) => v >= b ? '#f87171' : v >= w ? '#fbbf24' : '
 
 function renderGauges(latest) {
   const h = Object.values(latest).map((r) => r.host).find((x) => x?.ok);
-  if (!h) { $('#gauges').innerHTML = `<div class="empty" style="grid-column:span 2">${Object.values(latest).some((r) => r.url) ? 'Server health needs the Rootline agent installed on the server, so it is only available for servers you run.' : 'Host agent unreachable'}</div>`; $('#hostState').textContent = ''; return; }
+  if (!h) { $('#gauges').innerHTML = `<div class="empty"><svg><use href="#i-server"/></svg>${Object.values(latest).some((r) => r.url) ? 'Disk, memory and load need the Rootline agent running on the server, so they only show for servers you run.' : 'Host agent unreachable'}</div>`; $('#hostState').textContent = ''; return; }
   $('#hostState').innerHTML = h.app_up ? '<span style="color:#34d399">● app running</span>' : '<span style="color:#f87171">● app process down</span>';
   const load = Math.min(100, h.load1 * 50);
   $('#gauges').innerHTML = [
@@ -210,31 +210,43 @@ function renderIncidents(incs, now) {
       <div class="state ${i.resolved ? '' : 'active'}">${i.resolved ? 'Resolved' : 'Active'}</div></div>`).join('') || '<div class="empty">No incidents yet.</div>';
 }
 
-function renderHero(d, latest) {
+const STATUS_LABEL = { ok: 'Operational', degraded: 'Degraded', down: 'Outage', unknown: 'Waiting' };
+function renderHero(d, latest, s) {
   const hero = $('#hero');
   hero.className = `card hero span-8 ${d.status}`;
   $('#heroIcon').innerHTML = ICONS[d.status] || ICONS.unknown;
   $('#heroTitle').textContent = d.title;
   $('#heroSummary').textContent = d.summary;
-  $('#heroEvidence').innerHTML = (d.affected || []).map((a) => `<span class="chip loc" style="color:${colorOf(a)}">● ${esc(a)}</span>`).join('') + (d.evidence || []).map((e) => `<span class="chip">${esc(e)}</span>`).join('');
+  $('#statusText').textContent = d.code === 'no_sites' ? 'No websites yet' : (STATUS_LABEL[d.status] || 'Waiting');
+  const r = Object.values(latest)[0];
+  const ago = r ? Math.max(0, Math.round(s.now - r.ts)) : null;
+  $('#heroMeta').innerHTML = r ? `${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url.replace(/^https?:\/\//, ''))}</a>` : esc(r.target)}${r.dns?.ip ? ' · ' + esc(r.dns.ip) : ''} · checked ${ago}s ago` : '';
+  if (d.code === 'no_sites') {
+    $('#heroEvidence').innerHTML = TRY.map((t) => `<span class="chip try-chip" data-try="${t}">+ ${t}</span>`).join('');
+    return;
+  }
+  $('#heroEvidence').innerHTML = (d.affected || []).filter(() => Object.keys(latest).length > 1).map((a) => `<span class="chip loc" style="color:${colorOf(a)}">● ${esc(a)}</span>`).join('') + (d.evidence || []).map((e) => `<span class="chip">${esc(e)}</span>`).join('');
 }
+const TRY = ['github.com', 'expired.badssl.com', 'thisdoesnotexist12345.com'];
 
 async function refresh() {
   let s;
   try { s = await getState(); } catch { $('#updated').textContent = 'collector offline'; return; }
   Object.keys(s.latest).sort().forEach(colorOf);
-  renderHero(s.diagnosis, s.latest);
+  renderHero(s.diagnosis, s.latest, s);
   renderChains(s.latest, s.diagnosis);
   renderGauges(s.latest);
   renderStrips(s.series);
   renderFaults(s.faults);
   const real = s.mode === 'real';
+  document.body.classList.toggle('no-sites', real && !s.site);
+  $('#hero').classList.toggle('span-12', real && !s.site);
   $('#modeTag').textContent = real ? 'real-site mode' : DEMO ? 'recorded replay' : 'lab mode';
   $('#everyTag').textContent = real ? 'checking every 10s' : 'checking every 4s';
   $('#chaos').classList.toggle('hide', real); $('#navChaos').classList.toggle('hide', real);
   $('#availCard').className = `card ${real ? 'span-12' : 'span-7'}`;
   const site = Object.values(s.latest)[0]?.target;
-  if (s.mode === 'real' && !s.site) { $('#projName').textContent = 'No sites yet'; $('#crumbName').textContent = 'No sites yet'; }
+  if (s.mode === 'real' && !s.site) { $('#projName').textContent = 'No websites yet'; document.title = 'Rootline'; }
   if (site) { $('#projName').textContent = site; $('#crumbName').textContent = site; document.title = `Rootline · ${site}`; }
   renderIncidents(s.incidents, s.now);
   const names = Object.keys(s.series).sort();
@@ -244,7 +256,7 @@ async function refresh() {
   $('#latLegend').innerHTML = leg; $('#lossLegend').innerHTML = leg;
   const open = s.incidents.filter((i) => !i.resolved).length;
   $('#kUptime').textContent = s.uptime == null ? '–' : `${s.uptime}%`;
-  $('#kUptime').className = 'k-v ' + (s.uptime >= 99 ? 'good' : s.uptime < 95 ? 'bad' : '');
+  $('#kUptime').className = 'k-v ' + (s.uptime == null ? '' : s.uptime >= 99 ? 'good' : s.uptime < 95 ? 'bad' : '');
   $('#kOpen').textContent = open; $('#kOpen').className = 'k-v ' + (open ? 'bad' : 'good');
   $('#kOpenS').textContent = `${s.incidents.length} in history`;
   $('#kMttd').textContent = s.mttd == null ? '–' : `${s.mttd}s`;
@@ -260,12 +272,25 @@ async function refresh() {
 const saveSite = (id) => { SITE = String(id); try { localStorage.setItem('rl-site', SITE); } catch {} };
 const STATUS_DOT = { ok: '#34d399', degraded: '#fbbf24', down: '#f87171', unknown: '#7d8590' };
 async function refreshSites() {
-  $('#sitesBox').classList.remove('hide');
+  $('#sitesBox').classList.remove('hide'); $('#addForm').classList.remove('hide');
   let list = [];
   try { list = await (await fetch('api/sites')).json(); } catch { return; }
+  $('#siteCount').textContent = list.length || '';
   $('#siteList').innerHTML = list.map((x) => `<div class="site ${String(x.id) === SITE ? 'on' : ''}" data-id="${x.id}" title="${esc(x.title)}">
-    <span class="dot" style="background:${STATUS_DOT[x.status] || STATUS_DOT.unknown}"></span><span class="sn">${esc(x.host)}</span>
-    <span class="su">${x.uptime == null ? '' : x.uptime + '%'}</span><button class="x" data-del="${x.id}" title="Stop watching">×</button></div>`).join('');
+    <span class="fav" style="background-image:url('https://www.google.com/s2/favicons?domain=${encodeURIComponent(x.host)}&sz=64')">${esc(x.host[0])}<i style="background:${STATUS_DOT[x.status] || STATUS_DOT.unknown}"></i></span>
+    <span class="sn">${esc(x.host)}</span>
+    <span class="su">${x.uptime == null ? '' : x.uptime + '%'}</span><button class="x" data-del="${x.id}" title="Stop watching">×</button></div>`).join('')
+    || '<div class="sites-empty">Nothing yet. Paste a link above.</div>';
+}
+async function addSite(url) {
+  $('#addBtn').disabled = true; $('#addErr').textContent = '';
+  try {
+    const r = await fetch('api/sites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, api_url: $('#addApi').value.trim() }) });
+    const j = await r.json();
+    if (!r.ok) $('#addErr').textContent = j.error || 'Could not add that site';
+    else { saveSite(j.id); $('#addUrl').value = ''; $('#addApi').value = ''; await refresh(); }
+  } catch { $('#addErr').textContent = 'Could not reach the server'; }
+  $('#addBtn').disabled = false;
 }
 $('#siteList').addEventListener('click', async (e) => {
   const del = e.target.closest('[data-del]');
@@ -273,17 +298,10 @@ $('#siteList').addEventListener('click', async (e) => {
   const it = e.target.closest('.site'); if (it) { saveSite(it.dataset.id); refresh(); }
 });
 $('#apiToggle').addEventListener('click', (e) => { e.preventDefault(); $('#addApi').classList.toggle('hide'); });
-$('#addForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const url = $('#addUrl').value.trim(); if (!url) return;
-  $('#addBtn').disabled = true; $('#addErr').textContent = '';
-  try {
-    const r = await fetch('api/sites', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, api_url: $('#addApi').value.trim() }) });
-    const j = await r.json();
-    if (!r.ok) $('#addErr').textContent = j.error || 'Could not add that site';
-    else { saveSite(j.id); $('#addUrl').value = ''; $('#addApi').value = ''; await refresh(); }
-  } catch { $('#addErr').textContent = 'Could not reach the collector'; }
-  $('#addBtn').disabled = false;
+$('#addForm').addEventListener('submit', (e) => { e.preventDefault(); const u = $('#addUrl').value.trim(); if (u) addSite(u); });
+$('#heroEvidence').addEventListener('click', (e) => { const t = e.target.closest('[data-try]'); if (t) addSite(t.dataset.try); });
+addEventListener('keydown', (e) => {
+  if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName) && !$('#addForm').classList.contains('hide')) { e.preventDefault(); $('#addUrl').focus(); }
 });
 
 // ---------- logs ----------

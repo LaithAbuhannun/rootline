@@ -128,10 +128,11 @@ def diagnose(results, last_good_ip=None):
                   f"The server is up and reachable, but nothing is listening on port {port}, so the app "
                   "process has stopped. Restart it and check its last logs.", ev, names, layer="tcp")
     if tcp == {"timeout"}:
+        port = r.get("tcp", {}).get("port", 8000)
         return _d("down", "firewall", "Port blocked by firewall",
-                  "The server is reachable (ping and traceroute work) but connections to port 8000 get no "
+                  f"The server is reachable but connections to port {port} get no "
                   "answer at all. Something is silently dropping them, usually a firewall rule.",
-                  ["TCP SYN timed out on port 8000", "traceroute reaches server", "host agent on :9100 still answers"
+                  [f"TCP SYN timed out on port {port}", "traceroute reaches server", "host agent on :9100 still answers"
                    if host else "ping works"], names, layer="tcp")
     status = r.get("http", {}).get("status")
     tls = r.get("tls") or {}
