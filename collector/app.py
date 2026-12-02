@@ -172,6 +172,8 @@ def current_site(arg):
 
 @app.before_request
 def require_password():
+    if request.path == "/healthz":   # Render's health check must work without the password
+        return None
     if not PASSWORD:
         return None
     auth = request.authorization
@@ -333,6 +335,11 @@ def fault(name):
                 f"fault {'injected' if action == 'inject' else 'recovered'}: {FAULTS[name][0]}", fault=name)
         db.commit()
     return jsonify(ok=out.returncode == 0, output=(out.stdout + out.stderr).strip())
+
+
+@app.get("/healthz")
+def healthz():
+    return jsonify(ok=True)
 
 
 @app.get("/")

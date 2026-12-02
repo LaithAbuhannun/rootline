@@ -3,7 +3,7 @@ services:
     name: rootline
     runtime: docker
     plan: free
-    healthCheckPath: /
+    healthCheckPath: /healthz
     envVars:
       - key: ROOTLINE_PASSWORD   # you type this once when deploying; it's the password for the dashboard
         sync: false
